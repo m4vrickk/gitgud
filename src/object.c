@@ -38,7 +38,7 @@ int object_exists(const oid_t *oid)
     char *path = git_path("objects/%.2s/%s", hex, hex + 2);
     int r = path_exists(path);
     free(path);
-    return r;
+    return r || pack_has(oid);
 }
 
 void *read_object(const oid_t *oid, char *type, size_t *len)
@@ -48,7 +48,7 @@ void *read_object(const oid_t *oid, char *type, size_t *len)
     void *zdata; size_t zlen;
     int rc = read_file(path, &zdata, &zlen);
     free(path);
-    if (rc < 0) return NULL;
+    if (rc < 0) return pack_read_object(oid, type, len);   /* not loose: try the packfiles */
 
     z_stream zs;
     memset(&zs, 0, sizeof zs);
@@ -83,22 +83,33 @@ void *read_object(const oid_t *oid, char *type, size_t *len)
 int resolve_prefix(const char *hex, size_t n, oid_t *out)
 {
     if (n < 4 || n > 40) return -1;
+    oid_t cand[2];
+    size_t nc = 0;
     char dirname[3] = { hex[0], hex[1], 0 };
     char *dp = git_path("objects/%s", dirname);
     DIR *d = opendir(dp);
     free(dp);
-    if (!d) return -1;
-    struct dirent *de;
-    int found = 0;
-    char match[41] = "";
-    while ((de = readdir(d))) {
-        if (strlen(de->d_name) != 38) continue;
-        if (strncmp(de->d_name, hex + 2, n - 2) != 0) continue;
-        if (found) { closedir(d); return -2; }
-        found = 1;
-        snprintf(match, sizeof match, "%s%s", dirname, de->d_name);
+    if (d) {
+        struct dirent *de;
+        while ((de = readdir(d))) {
+            if (strlen(de->d_name) != 38 || strncasecmp(de->d_name, hex + 2, n - 2) != 0) continue;
+            char full[41];
+            snprintf(full, sizeof full, "%s%s", dirname, de->d_name);
+            oid_t o;
+            if (oid_from_hex(full, &o) < 0) continue;
+            if (nc == 0 || !oid_eq(&cand[0], &o)) { if (nc < 2) cand[nc] = o; nc++; }
+        }
+        closedir(d);
     }
-    closedir(d);
-    if (!found) return -1;
-    return oid_from_hex(match, out);
+    oid_t pk[2];
+    size_t np = pack_prefix_matches(hex, n, pk, 2);
+    for (size_t i = 0; i < np; i++) {
+        int dup = 0;
+        for (size_t k = 0; k < nc && k < 2; k++) if (oid_eq(&cand[k], &pk[i])) dup = 1;
+        if (!dup) { if (nc < 2) cand[nc] = pk[i]; nc++; }
+    }
+    if (nc == 0) return -1;
+    if (nc > 1) return -2;
+    *out = cand[0];
+    return 0;
 }

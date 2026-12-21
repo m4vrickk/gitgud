@@ -86,6 +86,9 @@ int hash_object_buf(const char *type, const void *data, size_t len, int write, o
 void *read_object(const oid_t *oid, char *type /* >=16 bytes */, size_t *len); /* NULL if missing */
 int object_exists(const oid_t *oid);
 int resolve_prefix(const char *hex, size_t n, oid_t *out);  /* 0 ok, -1 none, -2 ambiguous */
+void *pack_read_object(const oid_t *oid, char *type, size_t *len);   /* NULL if not packed */
+int pack_has(const oid_t *oid);
+size_t pack_prefix_matches(const char *hex, size_t n, oid_t *out, size_t max);
 
 /* ---------------------------------------------------------------- index */
 typedef struct {

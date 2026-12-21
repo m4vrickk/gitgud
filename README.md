@@ -32,7 +32,8 @@ Revision syntax: `HEAD`, branch/tag names, full or abbreviated hashes, `rev~N`, 
 | file | role |
 |---|---|
 | `sha1.c` | self-contained SHA-1 |
-| `object.c` | loose object store (zlib), prefix lookup |
+| `object.c` | loose object store (zlib), abbreviated-hash lookup across loose objects and packs |
+| `pack.c` | read-only packfiles: idx v2 lookup, OFS_DELTA / REF_DELTA chains, small delta-base cache |
 | `index.c` | staging area in Git index v2 format; stat cache with racy-timestamp guard |
 | `tree.c` | tree parsing, writing trees from the index, flattening trees |
 | `commit.c` | commits, identities, newest-first history walk, merge-base |
@@ -44,8 +45,9 @@ Revision syntax: `HEAD`, branch/tag names, full or abbreviated hashes, `rev~N`, 
 
 ## Limitations (deliberate, for now)
 
-- Reads **loose objects only**: no packfile support, so repos that were packed or cloned
-  over the network cannot be read yet. No remotes, fetch, push or clone.
+- Packfiles are **read-only**: repos that were packed (`git gc`) or cloned with git can be
+  read and committed to, but gitgud writes loose objects only and cannot pack, `gc`, or
+  read multi-pack-index / alternates. There is no clone, fetch or push yet.
 - `merge` is path-level: if both sides change the same path it reports a conflict and
   changes nothing; there is no line-level merge and no conflict markers.
 - `.gitignore`: root file and `.git/info/exclude` only (no nested ignore files).

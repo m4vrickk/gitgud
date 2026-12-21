@@ -249,6 +249,38 @@ if [ "$ORACLE" = 1 ]; then
   fsck "d/f transitions"
 fi
 
+section "packfiles (OFS deltas, REF deltas, clones)"
+if [ "$ORACLE" = 1 ]; then
+  newrepo pk; git init -q -b main .
+  for i in $(seq 1 40); do seq 1 300 | sed "s/^$((i*5))\$/changed-$i/" > big.txt; echo "line $i" >> log.txt; mkdir -p d$((i%4)); echo "v$i" > d$((i%4))/f$i
+    git add -A; date_n $i; git commit -q -m "commit $i"; done
+  git branch side HEAD~20; git tag -a -m rel v1 HEAD~5
+  git repack -adf --depth=50 -q; find .git/objects -type f -path '*/??/*' -delete
+  eq "no loose objects remain" "$(find .git/objects -type f -path '*/??/*' | wc -l | tr -d ' ')" "0"
+  eq "packed log" "$($G log --oneline)" "$(git log --oneline --no-decorate)"
+  eq "packed ls-tree -r" "$($G ls-tree -r HEAD)" "$(git ls-tree -r HEAD)"
+  bad=0; for o in $(git rev-list --objects --all | cut -d' ' -f1); do
+    [ "$($G cat-file -p $o 2>&1 | sha1sum)" = "$(git cat-file -p $o 2>&1 | sha1sum)" ] || bad=$((bad+1)); done
+  eq "every packed object matches git" "$bad" "0"
+  h=$(git rev-parse HEAD~7); eq "abbrev hash of packed object" "$($G rev-parse ${h:0:7})" "$h"
+  eq "diff across packed history (incl. funcname)" "$($G diff HEAD~15 HEAD)" "$(git diff HEAD~15 HEAD)"
+  $G checkout side >/dev/null; eq "checkout from pack" "$(git rev-parse HEAD)" "$(git rev-parse side)"
+  eq "git status clean after pack checkout" "$(git status --porcelain)" ""
+  $G checkout main >/dev/null; echo more >> log.txt; date_n 99; $G commit -a -m "on packed" >/dev/null
+  fsck "gitgud commit on packed repo"
+  eq "merge into packed history" "$($G merge side 2>&1)" "Already up to date."
+  cd "$TMP" && rm -rf refd cl && git -c repack.useDeltaBaseOffset=false clone -q --no-local "file://$TMP/pk" refd
+  cd refd && git -c repack.useDeltaBaseOffset=false repack -adf -q; find .git/objects -type f -path '*/??/*' -delete
+  eq "REF_DELTA pack log" "$($G log --oneline)" "$(git log --oneline --no-decorate)"
+  bad=0; for o in $(git rev-list --objects --all | cut -d' ' -f1); do
+    [ "$($G cat-file -p $o 2>&1 | sha1sum)" = "$(git cat-file -p $o 2>&1 | sha1sum)" ] || bad=$((bad+1)); done
+  eq "every REF_DELTA object matches git" "$bad" "0"
+  cd "$TMP" && git -c transfer.unpackLimit=1 clone -q --no-local "file://$TMP/pk" cl && cd cl
+  yes_ "clone kept a pack" "ls .git/objects/pack/*.pack >/dev/null 2>&1"
+  eq "cloned repo log" "$($G log --oneline)" "$(git log --oneline --no-decorate)"
+  eq "cloned repo status" "$($G status | tail -1)" "nothing to commit, working tree clean"
+fi
+
 section "robustness"
 newrepo e; $G init >/dev/null
 no_ "unknown command" "$G frobnicate >/dev/null 2>&1"

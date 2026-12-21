@@ -131,7 +131,18 @@ static void emit_hunks(sbuf *out, const line_t *a, size_t n, const line_t *b, si
         if (olen != 1) sb_addf(out, ",%zu", olen);
         sb_addf(out, " +%zu", ns);
         if (nlen != 1) sb_addf(out, ",%zu", nlen);
-        sb_adds(out, " @@\n");
+        sb_adds(out, " @@");
+        /* like git's default funcname heuristic: nearest earlier line starting with a letter, '_' or '$' */
+        for (long k = (long)ab[from] - 1; k >= 0; k--) {
+            unsigned char ch = (unsigned char)a[k].p[0];
+            if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '_' || ch == '$')) continue;
+            size_t ll = a[k].len;
+            while (ll && (a[k].p[ll-1] == '\n' || a[k].p[ll-1] == '\r' || a[k].p[ll-1] == ' ' || a[k].p[ll-1] == '\t')) ll--;
+            if (ll > 80) ll = 80;
+            sb_addf(out, " %.*s", (int)ll, a[k].p);
+            break;
+        }
+        sb_addc(out, '\n');
         for (size_t t = from; t < to; t++) {
             const line_t *l = ops[t] == '+' ? &b[bb[t]] : &a[ab[t]];
             sb_addc(out, ops[t]);
