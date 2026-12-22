@@ -57,3 +57,5 @@ Revision syntax: `HEAD`, branch/tag names, full or abbreviated hashes, `rev~N`, 
 ## License
 
 AGPL-3.0, see `LICENSE`.
+
+Hell yeah son get good, skill issue.
